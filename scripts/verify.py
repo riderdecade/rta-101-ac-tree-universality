@@ -42,7 +42,10 @@ def main():
     report = run("lake", "env", "lean", "RTA101/Audit.lean", capture=True)
     if not re.search(r"RTA101_KERNEL_REPLAY_SUCCESS roots=\d+ constants=\d+", report):
         raise SystemExit("Kernel replay did not report success")
-    for thm in ("universalBySearch_correct", "universalViaLinearVAS_correct",
+    for thm in ("decideUniversal", "decideUniversal_correct", "decideUniversal_rewriting",
+                "decision_relabel_regression", "gridCover", "linearSubsetFlat_proved",
+                "fixedSchemeTest_correct", "fixedSchemeTest_iff",
+                "universalBySearch_correct", "universalViaLinearVAS_correct",
                 "nonuniversality_iff_search", "relabel_changes_detection"):
         if f"'RTA101.{thm}'" not in report:
             raise SystemExit(f"Missing axiom report for {thm}")

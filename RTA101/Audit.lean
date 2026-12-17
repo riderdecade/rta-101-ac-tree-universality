@@ -1,5 +1,9 @@
 import Lean.Replay
 import Lean.Elab.Command
+import RTA101.Decision
+import RTA101.ArithmeticExamples
+import RTA101.FlatTail
+import RTA101.FlatConeRay
 import RTA101.CycleDirections
 import RTA101.LinearContainmentReduction
 import RTA101.TwoSearches
@@ -7,12 +11,29 @@ import RTA101.SearchExamples
 import RTA101.RelabelExample
 
 /-!
-Named verification target for the reduction, unbounded one-sided search,
-the rule-sensitive example and the cycle-direction lemmas. This module does
-not provide the universal linear-set containment decision procedure.
+Named verification target for the closed decision procedure, its dependency
+theorems, the rule-sensitive examples and the independent direction lemmas.
 -/
 
 namespace RTA101
+
+/-- A public type check independent of any arithmetic or flatness premise. -/
+example (A : SourceAutomaton) : decideUniversal A = true ↔
+    ∀ t : GroundTerm A.signature, ∃ q ∈ A.finalStates,
+      Reach (StepModuloAC A) t.toMixed (.state q) :=
+  decideUniversal_correct A
+
+theorem decision_relabel_regression :
+    decideUniversal (RelabelExample.automaton true) = true ∧
+    decideUniversal (RelabelExample.automaton false) = false :=
+  ⟨(decideUniversal_correct _).mpr RelabelExample.withRelabel_universal,
+    (decideUniversal_false_iff _).mpr
+      ⟨RelabelExample.twoLeaves, RelabelExample.withoutRelabel_rejects⟩⟩
+
+#guard decideUniversal SearchExamples.vacuous
+#guard decideUniversal (SearchExamples.oneLeaf true)
+#guard !decideUniversal (SearchExamples.oneLeaf false)
+#guard decideUniversal SearchExamples.withEpsilonCycle
 
 theorem linearVAS_agrees_with_trials (test : LinearVASOracle)
     (ok : LinearVASOracleCorrect test) (A : SourceAutomaton) :
@@ -27,6 +48,17 @@ theorem relabel_changes_detection :
    (nonuniversality_iff_search _).mp
      ⟨RelabelExample.twoLeaves, RelabelExample.withoutRelabel_rejects⟩⟩
 
+#check decideUniversal
+#check decideUniversal_correct
+#print axioms decideUniversal
+#print axioms decideUniversal_correct
+#print axioms decideUniversal_false_iff
+#print axioms decideUniversal_rewriting
+#print axioms decision_relabel_regression
+#print axioms gridCover
+#print axioms linearSubsetFlat_proved
+#print axioms fixedSchemeTest_correct
+#print axioms fixedSchemeTest_iff
 #print axioms universalBySearch_correct
 #print axioms allPairsCertified_sound
 #print axioms stopTrial_exists
@@ -43,8 +75,7 @@ namespace Audit
 
 open Lean Elab Command
 
-/-- Gather the actual dependency closure of the public results. No solver
-is instantiated during the audit. -/
+/-- Gather the dependency closure of the named public results. -/
 private partial def gather (env : Environment) (roots : List Name) :
     IO (Std.HashMap Name ConstantInfo) := do
   let mut work := roots
@@ -78,7 +109,11 @@ private def replay (env : Environment) (roots : List Name) : IO Unit := do
 
 run_cmd do
   replay (← getEnv)
-    [``universalBySearch_correct, ``stopTrial_exists, ``allPairsCertified_sound,
+    [``decideUniversal, ``decideUniversal_correct, ``decideUniversal_false_iff,
+     ``decideUniversal_rewriting, ``decision_relabel_regression,
+     ``gridCover, ``linearSubsetFlat_proved, ``fixedSchemeTest_correct, ``fixedSchemeTest_iff,
+     ``reachable_ray_flat, ``flatTail_of_coordinateDirections, ``linearTailFlat_iff_subsetFlat,
+     ``universalBySearch_correct, ``stopTrial_exists, ``allPairsCertified_sound,
      ``universalViaLinearVAS_correct, ``nonuniversality_iff_search,
      ``detectsRejection_eventually, ``linearVAS_agrees_with_trials,
      ``relabel_changes_detection, ``ordinary_zero_trial,

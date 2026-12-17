@@ -1,16 +1,16 @@
-# Verification record and remaining proof obligations
+# Reproducing the universality theorem
 
-[Overview](../README.md) · [中文](../README.zh-CN.md) · [Algorithm](algorithm.md)
+[Overview](../README.md) · [中文](../README.zh-CN.md) · [Algorithm](algorithm.md) · [Finite grid cover](grid-cover.md)
 
-## Reproduce locally
+## Build and replay
 
-Use Python 3.10+, Git, and Lean through elan. The toolchain is [Lean 4.36.0](../lean-toolchain). [lakefile.toml](../lakefile.toml) pins Mathlib to `fc4f59e577feb1a4956671bc04ac18aaaf8cd842` and [lake-manifest.json](../lake-manifest.json) locks its dependencies. No sibling project is needed.
+Use Python 3.10+, Git and Lean via elan. The project selects [Lean 4.36.0](../lean-toolchain), pins Mathlib to `fc4f59e577feb1a4956671bc04ac18aaaf8cd842` in [lakefile.toml](../lakefile.toml), and locks the transitive dependencies in [lake-manifest.json](../lake-manifest.json). Run from the repository root.
 
 ```sh
 python scripts/verify.py --cache
 ```
 
-On a machine with a populated cache, omit `--cache`. The verifier sets `LEAN_NUM_THREADS` to 2 unless already set. The equivalent individual checks, apart from the source scan and the final report checks, are
+Omit `--cache` when the dependencies are available locally. The verifier defaults to two Lean threads. It scans Lean sources, runs tests, builds the whole project, then runs the audit again so a build cache hit cannot stand in for the kernel replay. The underlying commands are
 
 ```sh
 python -m unittest discover -s tests -v
@@ -19,53 +19,78 @@ lake build
 lake env lean RTA101/Audit.lean
 ```
 
-The final command executes the audit even on a cached build. The recorded local run passed 23 Python tests and produced
+The local run produced the following excerpts. Declaration counts can change with the source or dependency versions.
 
 ```text
-'RTA101.universalBySearch_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
-'RTA101.universalViaLinearVAS_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
-'RTA101.nonuniversality_iff_search' depends on axioms: [propext, Classical.choice, Quot.sound]
-RTA101_KERNEL_REPLAY_SUCCESS roots=18 constants=10500
+RTA101.decideUniversal (A : SourceAutomaton) : Bool
+RTA101.decideUniversal_correct (A : SourceAutomaton) :
+  decideUniversal A = true ↔ ∀ (t : GroundTerm A.signature), AcceptsModuloAC A t
+'RTA101.decideUniversal_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RTA101.linearSubsetFlat_proved' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RTA101.fixedSchemeTest_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+RTA101_KERNEL_REPLAY_SUCCESS roots=30 constants=37203
 ```
 
-Counts may change with the proof or dependency versions. The pinned build emits style, deprecation and module-system warnings. [The audit](../RTA101/Audit.lean) traverses the dependency closure of its named roots, rejects unsafe or partial declarations and unexpected axioms in that closure, then replays it in an empty environment at trust level zero. Its own dependency traversal is a metaprogram outside the theorem closure. The source scan is supplementary. A clean axiom report does **not** discharge hypotheses explicitly quantified by a theorem.
+[Audit.lean](../RTA101/Audit.lean) gathers the transitive dependencies of all named roots, rejects unsafe or partial declarations and any axioms outside the three shown above, and replays that closure in an initially empty kernel environment with trust level zero. The audit traversal itself is a metaprogram outside the theorem closure. The pinned build emits some style, deprecation and module-system warnings.
 
-## Read the strongest result
+## Check the statement
 
-[TwoSearches.lean](../RTA101/TwoSearches.lean) proves the following statement, with namespace and argument names made explicit.
+The following standalone file type-checks after the build. The predicate on the right explicitly quantifies over all ground terms. Inside each term's acceptance test, both the final state and the rewrite sequence may depend on the term.
 
 ```lean
-theorem universalBySearch_correct
-    (check : SchemeTest) (ok : SchemeTestCorrect check)
-    (flat : LinearSubsetFlat) (A : SourceAutomaton) :
-    universalBySearch check ok flat A = true ↔
-      ∀ t : GroundTerm A.signature, AcceptsModuloAC A t
+import RTA101.Decision
+
+open RTA101
+
+example (A : SourceAutomaton) :
+    decideUniversal A = true ↔
+      ∀ t : GroundTerm A.signature, ∃ q ∈ A.finalStates,
+        Reach (StepModuloAC A) t.toMixed (.state q) :=
+  decideUniversal_correct A
+
+#print axioms RTA101.decideUniversal_correct
+#print axioms RTA101.decideUniversal_false_iff
 ```
 
-- `SchemeTestCorrect check` says that, given **one fixed list of words**, the Boolean answer agrees with universal coverage of all period coefficients by the arithmetic predicate `EndpointScheme`. [FlatEndpoint.lean](../RTA101/FlatEndpoint.lean) already proves the equivalence between this predicate and the corresponding enabled runs. A verified decision algorithm for the quantified arithmetic test is still required.
-- `LinearSubsetFlat` asserts that when all points of a linear set are reachable from one marking, one fixed list of words covers them with exponents that may depend on the point. The paper applies [Leroux, Lemma XI.1](https://hal.science/hal-00780462v2/document#page=10). This structural result is a proof argument in Lean. [The direction results](../RTA101/CycleDirections.lean) do not supply a full proof of this lemma.
-
-Given these premises, the Lean procedure enumerates possibly different schemes for all eligible pairs, searches for missing multisets, proves that a successful stage exists, selects the first such stage using `Nat.find`, and saturates the finite flag space. A more abstract [reduction](../RTA101/LinearContainmentReduction.lean) takes a generic linear inclusion procedure and a proof of its correctness. The two versions are alternative entry points.
+[Decision.lean](../RTA101/Decision.lean) supplies both proof arguments to the generic decision algorithm. No VAS oracle, arithmetic solver parameter, termination bound or assumption about the automaton occurs in the public theorem.
 
 ## Proof map
 
-| Check | Entry point |
+| Claim | Lean source |
 | --- | --- |
-| Original terms, rules, congruence, contextual steps and acceptance | [SourceSyntax](../RTA101/SourceSyntax.lean) |
-| Existence of a rejecting term expressed by an upper bound | [FlagSemantics](../RTA101/FlagSemantics.lean) |
-| Ordered tuples and AC clusters | [OrdinaryRootExact](../RTA101/OrdinaryRootExact.lean), [ACRootComplete](../RTA101/ACRootComplete.lean), [ACComplete](../RTA101/ACComplete.lean) |
-| Two directions for adding an AC flag | [ACFlagSoundness](../RTA101/ACFlagSoundness.lean), [ACFlagCompleteness](../RTA101/ACFlagCompleteness.lean) |
-| Single start and enforcement of full consumption | [ReverseInitPetri](../RTA101/ReverseInitPetri.lean), [PetriVASControl](../RTA101/PetriVASControl.lean) |
-| Eligible pairs, period coefficients and sound coverage | [FlatSemilinearCoverage](../RTA101/FlatSemilinearCoverage.lean) |
-| Unconditional finite trials and completeness for rejection | [NonuniversalitySearch](../RTA101/NonuniversalitySearch.lean) |
-| Rule-sensitive universality and rejection | [RelabelExample](../RTA101/RelabelExample.lean), [SearchExamples](../RTA101/SearchExamples.lean) |
+| Mixed terms, ground inputs, all three rules, contextual closure and the AC congruence | [SourceSyntax](../RTA101/SourceSyntax.lean) |
+| A rejecting term exists exactly when some realizable upper bound avoids all final states | [FlagSemantics](../RTA101/FlagSemantics.lean) |
+| Ordered tuples and maximal AC regions | [OrdinaryRootExact](../RTA101/OrdinaryRootExact.lean), [ACRootComplete](../RTA101/ACRootComplete.lean), [ACComplete](../RTA101/ACComplete.lean) |
+| Soundness and completeness of the AC flag test | [ACFlagSoundness](../RTA101/ACFlagSoundness.lean), [ACFlagCompleteness](../RTA101/ACFlagCompleteness.lean) |
+| One reversed start and enforcement of full input consumption | [ReverseInitPetri](../RTA101/ReverseInitPetri.lean), [PetriVASControl](../RTA101/PetriVASControl.lean) |
+| Linear target components and fixed-word endpoint arithmetic | [FlatSemilinearCoverage](../RTA101/FlatSemilinearCoverage.lean), [FlatEndpoint](../RTA101/FlatEndpoint.lean) |
+| Well quasi-order on runs, simultaneous repetition of gaps in a common trace | [RunWQO](../RTA101/RunWQO.lean), [FlatCone](../RTA101/FlatCone.lean), [FlatConeFamily](../RTA101/FlatConeFamily.lean) |
+| Finite cover of the coefficient grid and its application to every covered linear target | [GridCover](../RTA101/GridCover.lean), [FlatFromCover](../RTA101/FlatFromCover.lean) |
+| Binary carries, Boolean operations, projection, universality and compilation of the arithmetic | [BinaryAutomata](../RTA101/BinaryAutomata.lean), [SchemeCompile](../RTA101/SchemeCompile.lean), [ArithmeticDecision](../RTA101/ArithmeticDecision.lean) |
+| The two searches terminate and decide each AC transfer | [TwoSearches](../RTA101/TwoSearches.lean) |
+| Complete decision procedure and both answers | [Decision](../RTA101/Decision.lean) |
 
-## Executable checks
+The grid proof uses classical arguments to establish existence. In the executable procedure `Nat.find` searches for a successful stage. Each stage checks finite multisets and finite scheme candidates. The search never computes an ultrafilter or chooses a real basis at runtime.
 
-[Semantic tests](../tests/test_semantics.py) compare reachable states with a separate closure under contextual rewriting and the AC equations on small ground terms. [Arithmetic tests](../tests/test_linear.py) cover ordering, repeated consumption, negative effects, existential padding and agreement with concrete finite closures. [Decision tests](../tests/test_decision.py) exercise the complete fallback without the short-period optimization, witness reconstruction, input validation and the CLI.
+## Additional checks
 
-These tests can detect implementation mistakes. The general termination and correctness arguments are in the [paper](../paper/paper.pdf) and [implementation note](algorithm.md). The Python program is an independent implementation. Even a future proof of both Lean premises would still require a refinement proof to certify this specific Python source.
+The [arithmetic regressions](../RTA101/ArithmeticExamples.lean) exercise successful and failed infinite coverage, including a witness that needs extra high binary digits. The [rule-sensitive examples](../RTA101/RelabelExample.lean) prove universality before deleting a relabeling rule and rejection after its removal. The audit specializes the final decision theorem to both inputs.
 
-## Rebuilding the manuscript
+To replay just the decision module against its imports with the Lean checker, run
+
+```sh
+lake env leanchecker -v RTA101.Decision
+```
+
+For an export of the public statements together with their dependencies, the following commands work in a POSIX shell. The intermediate file can exceed 200 MB.
+
+```sh
+lake env leanexport RTA101.Decision -- RTA101.decideUniversal_correct RTA101.decideUniversal_false_iff RTA101.decideUniversal_rewriting > .lake/decision.export
+lake env leanchecker --from-export .lake/decision.export
+```
+
+## Python and manuscript
+
+The Python CLI is a separate implementation. The Lean theorem certifies the Lean Boolean function. The 23 Python tests include [direct contextual rewriting](../tests/test_semantics.py), [arithmetic and finite closures](../tests/test_linear.py), and [complete search, witness recovery and input validation](../tests/test_decision.py). See the [implementation note](algorithm.md) for the Python optimizations.
 
 From `paper/` run `pdflatex -interaction=nonstopmode -halt-on-error paper.tex` until cross-references stabilize. The source uses Latin Modern, microtype, AMS packages, booktabs, enumitem, fancyhdr, xcolor and hyperref. The manuscript is distributed under [CC BY 4.0](../paper/PAPER_LICENSE.md).

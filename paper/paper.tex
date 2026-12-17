@@ -59,7 +59,7 @@
 \noindent{\color{accent}\rule{\linewidth}{.8pt}}\par
 \vspace{.55em}
 \noindent\nb{Abstract.}
-We prove decidability of universality for finite tree automata with associative-commutative symbols and same-symbol relabeling rules. For each root, we compute all state sets that bound the possible outputs of some ground term from above. At an associative-commutative root, an unbounded choice of children becomes a question about containment of an explicit semilinear set in a vector addition system's reachability set. We give the reduction, prove its correctness and describe a terminating algorithm using two searches. Its completeness uses Leroux's theorem on Presburger subsets of reachability sets. A negative universality answer yields a rejected ground term.
+We prove that universality is decidable for finite tree automata with associative-commutative symbols and same-symbol relabeling rules. For each root, we compute all sets of states that bound the outputs of some ground term from above. At an associative-commutative root, an unbounded choice of children reduces to testing whether an explicit semilinear set lies in the reachability set of a vector addition system. Two searches compete to find a missing marking or certify coverage. Leroux's subreachability lemma proves that these searches suffice. We also verify a Boolean decision procedure in Lean~4. The formalization proves the required linear case of the lemma directly by a finite cover of the coefficient grid and verifies the arithmetic test for each certificate. A negative answer implies the existence of a rejected ground term, which we show how to recover.
 
 \section{The problem}
 Take a finite ranked signature $\Sigma$, a subset $A$ of its binary symbols, a finite set $Q$ of fresh state constants disjoint from $\Sigma$, and a set $F\subseteq Q$ of final states. Each symbol of $A$ satisfies associativity and commutativity (AC). These are the only equations. In particular, there are no units or idempotence laws. A finite set of rules may use all three forms
@@ -252,7 +252,7 @@ Every input reaches $p$ by induction on the binary tree. Without the relabeling 
 
 \newpage
 \section{A decision algorithm by two searches}\label{sec:search}
-The following implementation of the inclusion test uses finite graph exploration, enumeration of words and a decision procedure for Presburger arithmetic. It needs no implementation of a general VAS reachability solver. The termination proof relies on a structural theorem. The distinction matters because the algorithm need not compute any a priori bound on the words to be enumerated.
+We implement the inclusion test by finite graph exploration, enumeration of words and Presburger arithmetic. The algorithm needs neither a general VAS reachability solver nor an a priori bound on word lengths. We first give a termination proof using a published structural theorem. Section~\ref{sec:lean} describes the separate proof in Lean.
 
 \subsection{A certificate for coverage}
 For a finite alphabet $D$ of displacement vectors and $W\subseteq D^*$, let $\post(s,W)$ be the set of endpoints of enabled runs from $s$ whose action words lie in $W$. A bounded language is a subset of $w_1^*\cdots w_m^*$ for a fixed finite list of finite words over $D$.
@@ -263,14 +263,14 @@ For any Presburger-definable $Y\subseteq\Reach(s,D)$ there are words $w_1,\ldots
                  Y\subseteq\post(s,w_1^*\cdots w_m^*).
 \]
 \end{flatresult}
-Here $Y$ may be a proper subset of an arbitrary reachable set. The corresponding statement for a relation of initial and terminal vectors is Corollary~XI.3 of~\cite{leroux}. For this application one fixed initial marking suffices. Each linear component of $\iota(X)$ is Presburger-definable by existentially quantifying its period coefficients.
+Here $Y$ may be a proper subset of the reachable set. Corollary~XI.3 of~\cite{leroux} treats relations between initial and terminal vectors. One fixed initial marking suffices here. Each linear component of $\iota(X)$ is Presburger-definable by existentially quantifying its period coefficients. For related direction arguments in priority VAS, see~\cite{gut}.
 
 \subsection{Testing a fixed list of words}
 For a word $w=a_1\cdots a_\ell$, put $d_0=0$ and $d_i=\sum_{j=1}^i a_j$. Precompute the displacement $\delta_w=d_\ell$ and the coordinatewise requirement
 \[
                  h_w(c)=\max_{0\le i\le\ell}(-d_i(c)).
 \]
-A run of $w$ from $x$ is enabled exactly if $x\ge h_w$ coordinatewise. Write $P_w(x,k,y)$ for the existence of an enabled run of $w^k$ from $x$ ending at $y$. For $x,y\in\N^d$ and $k\in\N$, it is equivalent to
+A run of $w$ from $x$ is enabled exactly if $x\ge h_w$ coordinatewise. Write $P_w(x,k,y)$ if $w^k$ runs from $x$ to $y$. For $x,y\in\N^d$ and $k\in\N$, this is equivalent to
 \begin{equation}\label{eq:word}
 \begin{aligned}
  &(k=0\ \land\ y=x)\\
@@ -290,9 +290,9 @@ For a linear component $Y=b+\sum_{j=1}^r\N p_j$, test the sentence
 \end{aligned}
 \end{equation}
 
-\newpage
-All inequalities are linear over the integers, with nonnegativity constraints on quantified variables. Presburger arithmetic decides~\eqref{eq:cert}, for example by Cooper's elimination procedure~\cite{cooper}. The word list is fixed outside the sentence, while the exponents and intermediate markings may depend on $n$. This quantifier order is essential. The sentence holds exactly when the chosen list covers $Y$ by valid runs.
+Presburger arithmetic decides~\eqref{eq:cert}, for example by Cooper's elimination procedure~\cite{cooper}. The word list is fixed outside the sentence. Only the exponents and intermediate markings may depend on $n$. Thus the test asks whether one list covers all of $Y$ by valid runs.
 
+\newpage
 \subsection{The competing searches and witness recovery}
 For each nontrivial instance of~\eqref{eq:miss}, use the following stages $t=0,1,2,\ldots$.
 \begin{enumerate}
@@ -303,12 +303,16 @@ Each stage takes finite time. If inclusion fails, some missed marking has finite
 
 Store the successful child tuple or tag multiset for each newly derived flag. For a tag store a chosen earlier flag with an eligible root. Recursion through strictly earlier rounds constructs a finite ground term for every stored flag. For a flag disjoint from $F$ this is a rejected input. We make no complexity claim for the procedure.
 
-\section{Scope of the accompanying formalization}
-The file \texttt{RTA101/LinearContainmentReduction.lean} formalizes the reduction in Lean. Its theorem \texttt{universalViaLinearVAS\_correct} gives a decision procedure for the original rewrite semantics assuming a correct inclusion test for one linear component at a time. Separately, the module \texttt{NonuniversalitySearch} proves that a rejected term exists if and only if some bounded trial detects rejection.
+\section{The verified decision procedure}\label{sec:lean}
+For every \texttt{SourceAutomaton}, the theorem \texttt{decideUniversal\_correct} in the Lean module \texttt{RTA101.Decision} proves that \texttt{decideUniversal} returns true exactly when every ground term reaches a final state. The theorem \texttt{decideUniversal\_rewriting} expands this condition to $\forall t\in T(\Sigma)\,\exists q\in F,\ t\sw^*q$. A false result proves the existence of a rejected term. The Lean function itself returns only a Boolean.
 
-In \texttt{TwoSearches}, the stronger theorem \texttt{universalBySearch\_correct} verifies the two searches under two explicit premises. \texttt{SchemeTestCorrect} requires a correct arithmetic test for each fixed scheme as in~\eqref{eq:cert}. \texttt{LinearSubsetFlat} is the linear-set case of Leroux's Lemma~XI.1. The proof obtains a successful stopping stage and \texttt{Nat.find} selects the least one. The development includes direction lemmas related to~\cite{gut}, but does not yet discharge both premises in Lean.
+\nb{Arithmetic.} The theorem \texttt{fixedSchemeTest\_correct} verifies the test for~\eqref{eq:cert} using finite automata on binary digits. Projection eliminates the existential variables. Testing all reachable states at the zero tuple checks universal validity over the remaining coefficients.
 
-The Python solver enumerates words of Petri transitions directly. To see why these suffice, map $\mathrm{start}_a$ to $a$ and $\mathrm{finish}_a$ to the empty word. Every run between ready markings projects to a legal Petri run by \S4.1. This word homomorphism preserves concatenation and star, so projecting a covering list block by block preserves coverage. Empty blocks may be dropped. For a Petri word with inputs $u_i$ and prefix effects $d_i$, use the coordinatewise maximum of zero and all $u_i-d_{i-1}$ as $h_w$ in~\eqref{eq:word}. This enforces full consumption. The Python implementation is separate and is not certified by Lean.
+\nb{Coverage.} If every point of a linear target is reachable, choose one run per coefficient vector in $\N^r$. Run embedding induces a well quasi-order $R$ on these vectors by matching actions in order and comparing markings coordinatewise. The theorem \texttt{gridCover} covers $\N^r$ by finitely many sets $a+\N S$, where $S$ is finite, $\N S$ is its additive monoid and $R(a,a+d)$ for every $d\in S$. The run at $a$ thus embeds into each run at $a+d$. Repeating the inserted words in each gap realizes all sums of generators. Concatenating the lists gives one covering list. This proves \texttt{linearSubsetFlat\_proved}, the case of Lemma~XI.1 needed here. The repository note \texttt{docs/grid-cover.md} gives the proof.
+
+These two proofs discharge both premises of \texttt{universalBySearch\_correct}. Lean uses \texttt{Nat.find} to select the first stopping stage, enumerating word lists by natural number codes. The finite cover serves only to prove termination.
+
+\nb{Python.} The separate Python solver is outside the Lean verification. It enumerates Petri words directly. Map $\mathrm{start}_a$ to $a$ and $\mathrm{finish}_a$ to the empty word. Runs between ready markings project to legal Petri runs by \S4.1. This homomorphism preserves concatenation and star, so projecting each block preserves coverage. Empty blocks may be dropped. For inputs $u_i$ and prefix effects $d_i$, use the coordinatewise maximum of zero and all $u_i-d_{i-1}$ as $h_w$ in~\eqref{eq:word} to enforce full consumption.
 
 \newpage
 \begin{thebibliography}{9}
