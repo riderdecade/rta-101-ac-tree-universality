@@ -1,0 +1,54 @@
+cff-version: 1.2.0
+title: "Deciding universality for monotone AC-tree automata"
+type: software
+version: "0.1.0"
+message: "Please cite this software for the implementation and Lean formalization. The manuscript and prior results are separately cited in the README."
+authors:
+  - name: "RTA101 contributors"
+license: Apache-2.0
+keywords:
+  - term rewriting
+  - tree automata
+  - universality
+  - Petri nets
+  - vector addition systems
+  - Lean 4
+references:
+  - type: website
+    title: "RTALooP problem 101. Are universality and inclusion of AC-recognizable languages decidable?"
+    authors:
+      - family-names: Ohsaki
+        given-names: Hitoshi
+    year: 2002
+    url: "https://www.cs.tau.ac.il/~nachum/rtaloop/problems/101.html"
+  - type: conference-paper
+    title: "Monotone AC-Tree Automata"
+    authors:
+      - family-names: Ohsaki
+        given-names: Hitoshi
+      - family-names: Talbot
+        given-names: Jean-Marc
+      - family-names: Tison
+        given-names: Sophie
+      - family-names: Roos
+        given-names: Yves
+    year: 2005
+    doi: "10.1007/11591191_24"
+  - type: conference-paper
+    title: "Propositional Tree Automata"
+    authors:
+      - family-names: Hendrix
+        given-names: Joe
+      - family-names: Ohsaki
+        given-names: Hitoshi
+      - family-names: Viswanathan
+        given-names: Mahesh
+    year: 2006
+    doi: "10.1007/11805618_5"
+  - type: conference-paper
+    title: "Presburger Vector Addition Systems"
+    authors:
+      - family-names: Leroux
+        given-names: Jérôme
+    year: 2013
+    doi: "10.1109/LICS.2013.7"

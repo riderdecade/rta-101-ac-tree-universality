@@ -1,0 +1,13 @@
+name = "RTA101"
+version = "0.1.0"
+description = "Universality of monotone AC-tree automata via linear set inclusion in VAS reachability"
+license = "Apache-2.0"
+defaultTargets = ["RTA101"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
+
+[[lean_lib]]
+name = "RTA101"

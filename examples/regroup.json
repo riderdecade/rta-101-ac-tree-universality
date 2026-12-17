@@ -1,0 +1,12 @@
+{
+  "alphabet": {"a": 0, "f": 2},
+  "ac": ["f"],
+  "states": ["p", "q", "r"],
+  "final": ["p", "q", "r"],
+  "rules": [
+    {"symbol": "a", "input": [], "output": "p"},
+    {"symbol": "f", "input": ["p", "p"], "output": "q"},
+    {"symbol": "f", "input": ["q", "p"], "output": "r"},
+    {"symbol": "f", "input": ["q", "q"], "output": "p"}
+  ]
+}
